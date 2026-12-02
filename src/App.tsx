@@ -7,6 +7,31 @@ const COLORS = ['#8b7cff', '#32c7a0', '#f5b84b', '#4aa3ff', '#ff7e9d', '#a5b4fc'
 const number = (value: number) => new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 }).format(value);
 const date = (value: string) => new Date(value).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
 
+async function publicDashboard(username: string, page: number): Promise<DashboardData> {
+  if (!/^[a-zA-Z0-9-]{1,39}$/.test(username)) throw new Error('Enter a valid GitHub username.');
+  const headers = { Accept: 'application/vnd.github+json' };
+  const userPath = 'https://api.github.com/users/' + encodeURIComponent(username);
+  const [u, r] = await Promise.all([
+    fetch(userPath, { headers, signal: AbortSignal.timeout(12000) }),
+    fetch(userPath + '/repos?sort=updated&direction=desc&per_page=10&page=' + page, { headers, signal: AbortSignal.timeout(12000) })
+  ]);
+  if (u.status === 404 || r.status === 404) throw new Error('GitHub user not found.');
+  if ([u.status,r.status].some(s=>s===403||s===429)) throw new Error('Public GitHub request limit reached. Try again after the limit resets.');
+  if (!u.ok || !r.ok) throw new Error('GitHub public API is temporarily unavailable.');
+  const user = await u.json();
+  const rows = await r.json() as Array<{id:number;name:string;full_name:string;description:string|null;language:string|null;stargazers_count:number;forks_count:number;open_issues_count:number;updated_at:string;html_url:string;private:boolean}>;
+  const repos = rows.map(x=>({id:x.id,name:x.name,fullName:x.full_name,description:x.description,language:x.language,stars:x.stargazers_count,forks:x.forks_count,openIssues:x.open_issues_count,updatedAt:x.updated_at,htmlUrl:x.html_url,isPrivate:x.private}));
+  const languages: Record<string,number> = {}, months: Record<string,number> = {};
+  for (const repo of repos) {
+    if(repo.language) languages[repo.language]=(languages[repo.language]||0)+1;
+    const month=repo.updatedAt.slice(0,7); months[month]=(months[month]||0)+1;
+  }
+  return { profile:{login:user.login,name:user.name,avatarUrl:user.avatar_url,bio:user.bio,followers:user.followers,following:user.following,publicRepos:user.public_repos,htmlUrl:user.html_url},
+  summary:{publicRepos:user.public_repos,followers:user.followers,following:user.following,starsOnPage:repos.reduce((a,x)=>a+x.stars,0),forksOnPage:repos.reduce((a,x)=>a+x.forks,0)},repos,
+  charts:{languageBreakdown:Object.entries(languages).map(([language,count])=>({language,count})).sort((a,b)=>b.count-a.count),activityTrend:Object.entries(months).sort(([a],[b])=>a.localeCompare(b)).map(([month,updated])=>({month,updated}))},
+  pagination:{page,perPage:10,totalPages:Math.max(1,Math.ceil(user.public_repos/10)),hasNextPage:page*10<user.public_repos},fetchedAt:new Date().toISOString() };
+}
+
 export default function App() {
   const [username, setUsername] = useState('torvalds');
   const [draft, setDraft] = useState('torvalds');
@@ -24,11 +49,13 @@ export default function App() {
     try {
       const url = `/api/dashboard?username=${encodeURIComponent(target.trim())}&page=${targetPage}&perPage=10${force ? '&refresh=' + Date.now() : ''}`;
       const response = await fetch(url, { signal: AbortSignal.timeout(15_000) });
-      const payload = await response.json();
-      if (!response.ok) throw new Error(payload.error || 'Could not load GitHub data.');
+      let payload = await response.json();
+      let source = response.headers.get('X-Cache') || 'API';
+      if (response.status === 429 || response.status === 502) { payload = await publicDashboard(target.trim(), targetPage); source = 'BROWSER'; }
+      else if (!response.ok) throw new Error(payload.error || 'Could not load GitHub data.');
       setData(payload);
       setUsername(target.trim());
-      setCacheState(response.headers.get('X-Cache') || 'API');
+      setCacheState(source);
       setLastLoaded(new Date().toLocaleTimeString());
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unexpected error while loading data.');
@@ -71,13 +98,13 @@ export default function App() {
         <form onSubmit={submit} className="search-form"><div className="search-input"><Search size={17}/><input value={draft} onChange={e => setDraft(e.target.value)} placeholder="Enter GitHub username" aria-label="GitHub username"/></div><button className="primary-button" disabled={loading}>{loading ? 'Loading…' : 'Analyze profile'}</button></form>
       </section>
 
-      {error && <div className="error-banner" role="alert">{error}<button onClick={() => void load(username, page)}>Retry</button></div>}
+      {error && <div className="error-banner" role="alert">{error}<button onClick={() => void load(draft, page)}>Retry</button></div>}
       {loading && !data && <div className="loading-state"><div className="loader"/><span>Fetching live GitHub data…</span></div>}
 
       {data && <>
         <section className="profile-row">
           <div className="profile-info"><img src={data.profile.avatarUrl} alt="" className="avatar"/><div><div className="profile-name">{data.profile.name || data.profile.login}<a href={data.profile.htmlUrl} target="_blank" rel="noreferrer"><ExternalLink size={14}/></a></div><div className="handle">@{data.profile.login}</div><p>{data.profile.bio || 'No public bio provided.'}</p></div></div>
-          <div className="updated-label">UPDATED {lastLoaded || '—'} <span className={cacheState === 'HIT' ? 'cache-hit' : ''}>{cacheState === 'HIT' ? 'CACHE HIT' : cacheState === 'COALESCED' ? 'REQUEST SHARED' : 'FRESH DATA'}</span></div>
+          <div className="updated-label">UPDATED {lastLoaded || '—'} <span className={cacheState === 'HIT' ? 'cache-hit' : ''}>{cacheState === 'HIT' ? 'CACHE HIT' : cacheState === 'COALESCED' ? 'REQUEST SHARED' : cacheState === 'BROWSER' ? 'PUBLIC BROWSER API' : 'FRESH DATA'}</span></div>
         </section>
 
         <section className="metric-grid">
