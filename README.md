@@ -1,5 +1,12 @@
 # Orbit — GitHub Analytics Dashboard
 
+> **[▶ Open Orbit demo](https://harshith-orbit-analytics.onrender.com/)** · [Engineering case studies](https://harshith29122004-lgtm.github.io/portfolio/#work) · [Automated checks](https://github.com/harshith29122004-lgtm/github-analytics-dashboard/actions)
+>
+> Explore a public GitHub profile, paginated repositories and interactive charts. Free-hosted API; public GitHub rate limits apply.
+
+[![Actual browser capture of Orbit](https://raw.githubusercontent.com/harshith29122004-lgtm/portfolio/main/assets/screenshots/orbit.webp)](https://harshith-orbit-analytics.onrender.com/)
+
+
 A full-stack analytics dashboard that consumes the GitHub REST API and turns public profile and repository data into interactive charts and paginated repository views.
 
 **Live data provider:** GitHub REST API. This first release focuses on one integration rather than pretending to support Stripe or multiple providers.
