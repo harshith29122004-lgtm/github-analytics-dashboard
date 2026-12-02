@@ -43,3 +43,21 @@ test('does not cache rejected loaders', async () => {
   await assert.rejects(cache.remember('bad', async () => { throw new Error('failed'); }));
   assert.equal(cache.get('bad'), undefined);
 });
+
+test('serves a bounded stale value on upstream throttling', async () => {
+  let now = 0;
+  const cache = new TTLCache({ ttlMs: 10, staleMs: 100, now: () => now });
+  await cache.remember('a', async () => 'verified data');
+  now = 11;
+  const unavailable = async () => { throw Object.assign(new Error('limited'), { status: 403 }); };
+  assert.deepEqual(await cache.remember('a', unavailable), { value: 'verified data', cache: 'STALE' });
+  now = 111;
+  await assert.rejects(cache.remember('a', unavailable));
+});
+test('never returns stale data for a missing profile', async () => {
+  let now = 0;
+  const cache = new TTLCache({ ttlMs: 10, now: () => now });
+  await cache.remember('a', async () => 'old');
+  now = 11;
+  await assert.rejects(cache.remember('a', async () => { throw Object.assign(new Error('missing'), { status: 404 }); }));
+});
