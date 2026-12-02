@@ -1,10 +1,11 @@
 import express from 'express';
+import { fileURLToPath } from 'node:url';
 import cors from 'cors';
 import { z } from 'zod';
 import { TTLCache } from './cache.js';
 
 const app = express();
-const PORT = Number(process.env.API_PORT || 8789);
+const PORT = Number(process.env.PORT || process.env.API_PORT || 8789);
 const GITHUB_API = 'https://api.github.com';
 const cache = new TTLCache({ ttlMs: 60_000, maxEntries: 250 });
 const querySchema = z.object({
@@ -131,6 +132,8 @@ app.get('/api/dashboard', async (req, res) => {
   }
 });
 
-app.listen(PORT, '127.0.0.1', () => {
+// Serve the compiled Vite UI from the same origin as the API.
+app.use(express.static(fileURLToPath(new URL('../dist/', import.meta.url))));
+app.listen(PORT, process.env.PORT ? '0.0.0.0' : '127.0.0.1', () => {
   console.log(`Orbit API listening at http://127.0.0.1:${PORT}`);
 });
