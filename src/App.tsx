@@ -56,7 +56,7 @@ export default function App() {
       setData(payload);
       setUsername(target.trim());
       setCacheState(source);
-      setLastLoaded(new Date().toLocaleTimeString());
+      setLastLoaded(new Date(payload.fetchedAt).toLocaleString());
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unexpected error while loading data.');
     } finally {
@@ -104,7 +104,7 @@ export default function App() {
       {data && <>
         <section className="profile-row">
           <div className="profile-info"><img src={data.profile.avatarUrl} alt="" className="avatar"/><div><div className="profile-name">{data.profile.name || data.profile.login}<a href={data.profile.htmlUrl} target="_blank" rel="noreferrer"><ExternalLink size={14}/></a></div><div className="handle">@{data.profile.login}</div><p>{data.profile.bio || 'No public bio provided.'}</p></div></div>
-          <div className="updated-label">UPDATED {lastLoaded || '—'} <span className={cacheState === 'HIT' ? 'cache-hit' : ''}>{cacheState === 'HIT' ? 'CACHE HIT' : cacheState === 'COALESCED' ? 'REQUEST SHARED' : cacheState === 'BROWSER' ? 'PUBLIC BROWSER API' : 'FRESH DATA'}</span></div>
+          <div className="updated-label">FETCHED {lastLoaded || '—'} <span className={cacheState === 'HIT' ? 'cache-hit' : ''}>{cacheState === 'HIT' ? 'CACHE HIT' : cacheState === 'COALESCED' ? 'REQUEST SHARED' : cacheState === 'BROWSER' ? 'PUBLIC BROWSER API' : cacheState === 'STALE' ? 'CACHED · UPSTREAM UNAVAILABLE' : 'FRESH DATA'}</span></div>
         </section>
 
         <section className="metric-grid">
@@ -128,7 +128,7 @@ export default function App() {
           <div className="pagination"><span>Showing {data.repos.length} repositories</span><div><button disabled={page<=1 || loading} onClick={()=>changePage(page-1)}><ArrowDown size={14}/> Previous</button><span>{page}</span><button disabled={!data.pagination.hasNextPage || loading} onClick={()=>changePage(page+1)}>Next <ArrowUp size={14}/></button></div></div>
         </section>
       </>}
-      <footer className="footer"><span>ORBIT ANALYTICS</span><span>Data from GitHub REST API · Cache TTL 60s · {lastLoaded ? `Last fetched ${lastLoaded}` : 'Awaiting query'}</span></footer>
+      <footer className="footer"><span>ORBIT ANALYTICS</span><span>Data from GitHub REST API · Cache TTL 60s · fallback up to 15 min · {lastLoaded ? `Last fetched ${lastLoaded}` : 'Awaiting query'}</span></footer>
     </main>
   </div>;
 }
