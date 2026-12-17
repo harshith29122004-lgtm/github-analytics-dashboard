@@ -61,3 +61,16 @@ test('never returns stale data for a missing profile', async () => {
   now = 11;
   await assert.rejects(cache.remember('a', async () => { throw Object.assign(new Error('missing'), { status: 404 }); }));
 });
+
+
+test('clear invalidates pending cache writes and does not evict a newer request', async () => {
+  const cache = new TTLCache();
+  let release;
+  const old = cache.remember('profile', () => new Promise(resolve => { release = resolve; }));
+  await new Promise(resolve => setImmediate(resolve));
+  cache.clear();
+  assert.deepEqual(await cache.remember('profile', async () => 'fresh'), { value: 'fresh', cache: 'MISS' });
+  release('old');
+  assert.equal((await old).value, 'old');
+  assert.equal(cache.get('profile'), 'fresh');
+});
