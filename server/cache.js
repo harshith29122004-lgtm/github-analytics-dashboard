@@ -47,14 +47,15 @@ export class TTLCache {
     this.inFlight.set(key, pending);
     try {
       const result = await pending;
-      if (result.cache === 'MISS') this.set(key, result.value);
+      if (result.cache === 'MISS' && this.inFlight.get(key) === pending) this.set(key, result.value);
       return result;
     } finally {
-      this.inFlight.delete(key);
+      if (this.inFlight.get(key) === pending) this.inFlight.delete(key);
     }
   }
 
   clear() {
     this.entries.clear();
+    this.inFlight.clear();
   }
 }
